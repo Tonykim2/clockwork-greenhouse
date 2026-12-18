@@ -1,0 +1,63 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><meta name=theme-color content="#0d1019"><title>태엽성단 · SP 비교실</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d1019;color:#f6f5fa;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif}main{max-width:620px;margin:auto;padding:14px 12px 40px}header,.row{display:flex;justify-content:space-between;align-items:center;gap:6px}header{margin:0 3px 13px}h1{font-size:17px;letter-spacing:-.5px;margin:0}small,#stat{color:#a9b2cd;font-size:12px}button{border:1px solid #31394c;border-radius:10px;background:#1b2131;color:#e5ebff;font:inherit;font-size:13px;font-weight:600;min-height:38px;cursor:pointer;padding:5px 10px;touch-action:manipulation}button.on{background:#e2deff;color:#1c1932;border-color:#fff}#list{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}#list button{font-size:13px;padding:5px 1px;position:relative}#list button:after{content:attr(data-v);font-size:10px;position:absolute;top:0;right:4px;color:#39d6ac}#list .on:after{color:#473699}#list .group{display:flex;align-items:center;color:#9ec8ff;font-size:12px;font-weight:bold;justify-content:center}#list .second{color:#b4afc6}#list .board{background:transparent;min-height:34px;color:#bcc2d1}#list .board.on{border-color:#c6b2ff;color:#e2d4ff;background:#30284a}#info{margin:14px 2px 9px}b{font-size:16px}#goal{font-size:13px;color:#c3cde2;margin:6px 2px 11px;word-break:keep-all}#stage{background:#05060b;margin:auto;overflow:hidden;border-radius:13px;position:relative;aspect-ratio:9/8;width:min(100%,55svh);display:flex;align-items:center;justify-content:center}#stage.solo{aspect-ratio:9/16;width:min(100%,32svh)}video{height:100%;width:100%;object-fit:contain;display:block;flex:none}#stage.crop video{width:200%;max-width:none;object-fit:fill}#stage.left video{transform:translateX(25%)}#stage.right video{transform:translateX(-25%)}#state{position:absolute;text-align:center;background:#121827ce;padding:8px;border-radius:9px}#state:empty{display:none}.row>*{flex:1;white-space:nowrap}.row button{padding:4px 0}#modes{margin:10px 0 7px}#bar{display:flex;gap:8px;align-items:center}input{accent-color:#b4a3ff;min-width:0;width:100%;margin:0;height:35px}#t{font:12px monospace;color:#c3cce0;white-space:nowrap}#play{min-width:63px}#rate{min-width:50px}#tools button{font-size:12px;min-height:34px}#pick{border-top:1px solid #292f42;margin-top:15px;padding-top:12px}#vote{margin-top:8px}#vote button{height:43px}#vote .on{background:#69e4c4;border-color:#69e4c4;color:#102022}textarea{width:100%;color:white;background:#141a28;resize:vertical;border:1px solid #333e53;font:inherit;border-radius:9px;padding:10px;margin:9px 0}#note{color:#8ee6ce;font-size:12px}#copy{font-size:12px;min-height:32px}#ui[hidden]{display:none}#fail{color:#ffbf91}#summary{min-height:180px}#modes button:nth-child(2):not(.on){color:#ffc27a}#modes button:nth-child(3):not(.on){color:#79dbff}
+</style>
+<main><header><h1>✦ 태엽성단 · SP 비교실</h1><button id=copy>결과 복사</button></header><div id=fail>검수 자료를 여는 중…</div>
+<section id=ui hidden><nav id=list></nav><header id=info><b id=title></b><span id=stat></span></header><div id=goal></div>
+<div id=stage><video playsinline muted preload=auto></video><span id=state></span></div>
+<div id=modes class=row><button data-m=ab>나란히</button><button data-m=a>A 페이블</button><button data-m=b>B 코덱스</button><button data-m=old>기존</button></div>
+<div id=bar><button id=play>재생</button><input aria-label="재생 위치" type=range min=0 max=5000 value=0><span id=t>0.0 / 5.0</span><button id=rate>1×</button></div>
+<div class=row id=tools><button id=start>시작점</button><button id=end>끝점</button><button id=reset>전체 반복</button><button id=sound>소리 끔</button></div>
+<div id=pick><header><strong>어떤 연출이 잘 맞아?</strong><span id=note></span></header>
+<div id=vote class=row><button>A</button><button>B</button><button>기존</button><button>혼합</button><button>재작업</button></div>
+<textarea id=memo rows=2 placeholder="예) A의 도입 + B의 마지막 타격"></textarea><small>선택은 이 브라우저에 저장돼. 결과를 복사해서 대화에 붙여 넣을 수 있어.</small>
+<textarea id=summary readonly hidden></textarea></div></section></main>
+<script>
+const $=s=>document.querySelector(s),el=s=>$('#'+s),v=$('video'),seek=$('input'),txt=(k,t)=>el(k).textContent=t;
+let key,items,current,mode='ab',token=0,url,from=0,to=0,speed=1,drag=false,go=true,lastFile,answer={},saved=true;
+try{answer=JSON.parse(localStorage.getItem('sp-review96')||'{}')||{}}catch{saved=false}
+const id=o=>o.ab,choice=o=>answer[id(o)]||{};
+async function openFile(file){const r=await fetch(file);if(!r.ok)throw Error('fetch');let d=new Uint8Array(await r.arrayBuffer());return crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(0,12),additionalData:new TextEncoder().encode(file)},key,d.slice(12))}
+function report(){let sorted=items.filter(o=>o.real).concat(items.filter(o=>!o.real));el('list').replaceChildren();for(let real of [true,false]){
+let h=document.createElement('span');h.className='group'+(real?'':' second');h.textContent=real?'영상':'콘티';el('list').append(h);
+let a=sorted.filter(o=>o.real===real);el('list').style.gridTemplateColumns='repeat(6,minmax(0,1fr))';
+for(let o of a){let b=document.createElement('button');b.className=(o===current?'on ':'')+(real?'':'board');b.textContent=o.n;b.dataset.v=choice(o).vote?'✓':'';b.onclick=()=>select(o);el('list').append(b)}
+for(let i=a.length;i<5;i++)el('list').append(document.createElement('span'))}
+txt('note',(saved?'저장됨 · ':'임시 · ')+items.filter(o=>choice(o).vote).length+' / '+items.length);
+for(let b of el('vote').children)b.classList.toggle('on',choice(current).vote===b.textContent)
+}
+function save(fields){answer[id(current)]={...choice(current),...fields};try{localStorage.setItem('sp-review96',JSON.stringify(answer))}catch{saved=false}report()}
+function select(o){current=o;txt('title',o.hero+' × '+o.n);txt('stat',(o.real?'영상':'콘티')+' · '+o.title);txt('goal',o.goal);el('memo').value=choice(o).memo||'';report();go=true;load('ab',true)}
+function timing(){txt('start',from?'시작 '+from.toFixed(1):'시작점');txt('end',to?'끝 '+to.toFixed(1):'끝점');el('reset').classList.toggle('on',!from&&!to);v.loop=!from&&!to}
+function run(){if(go)v.play().catch(()=>{txt('play','재생')})}
+async function load(m,fresh=false){
+const o=current,back=m==='old'||mode==='old',pos=fresh||back?0:v.currentTime||0;mode=m;
+const file=o[m]||o.ab,crop=!o.real&&(m==='a'||m==='b'),serial=++token;
+if(fresh||back){from=0;to=0;timing()}
+el('stage').className=(m==='ab'?'':'solo')+(crop?' crop '+(m==='a'?'left':'right'):'');
+for(let b of el('modes').children)b.classList.toggle('on',b.dataset.m===m);
+v.muted=true;el('sound').disabled=!(m==='old'?o.i>=2:o.real&&m!=='ab');txt('sound',el('sound').disabled?'무음':'소리 켜기');
+if(lastFile===file&&v.readyState>=2){run();return}
+v.onloadedmetadata=null;v.pause();lastFile=null;v.style.visibility='hidden';txt('state','불러오는 중…');
+try{let bytes=await openFile(file);if(serial!==token)return;
+if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(new Blob([bytes],{type:'video/mp4'}));
+v.onloadedmetadata=()=>{if(serial!==token)return;lastFile=file;seek.max=Math.round(v.duration*1000);v.playbackRate=speed;v.currentTime=Math.min(pos,v.duration-.02);v.style.visibility='visible';txt('state','');run()};
+v.src=url;v.load()
+}catch{if(serial===token)txt('state','불러오기 실패 · 눌러서 재시도')}
+}
+function toggle(){if(!lastFile){go=true;load(mode);return}go=v.paused;if(go)run();else v.pause()}
+v.onplay=()=>txt('play','멈춤');v.onpause=()=>txt('play','재생');v.onerror=()=>{lastFile=null;txt('state','재생 오류 · 다시 시도')};
+el('play').onclick=el('stage').onclick=toggle;
+seek.oninput=()=>{drag=true;v.pause();v.currentTime=seek.value/1000};seek.onchange=()=>{drag=false;run()};
+function tick(){if(lastFile){if(!drag&&go&&((to&&v.currentTime>=to)||v.ended)){v.currentTime=from;run()}if(!drag)seek.value=v.currentTime*1000;txt('t',v.currentTime.toFixed(1)+' / '+v.duration.toFixed(1))}requestAnimationFrame(tick)}tick();
+el('start').onclick=()=>{from=Math.min(v.currentTime,Math.max(0,(v.duration||5)-.2));if(to<from+.15)to=0;timing()};
+el('end').onclick=()=>{if(v.currentTime<=from+.15){txt('note','시작 뒤에서 끝점 선택');return}to=v.currentTime;timing();v.currentTime=from;go=true;run()};
+el('reset').onclick=()=>{from=to=0;timing();v.currentTime=0;go=true;run()};
+el('rate').onclick=()=>{speed=speed===1?.5:speed===.5?.25:1;v.playbackRate=speed;txt('rate',speed+'×')};
+el('sound').onclick=()=>{v.muted=!v.muted;txt('sound',v.muted?'소리 켜기':'소리 끄기');go=true;run()};
+for(const b of el('modes').children)b.onclick=()=>load(b.dataset.m);
+for(const b of el('vote').children)b.onclick=()=>save({vote:choice(current).vote===b.textContent?'':b.textContent});
+el('memo').oninput=e=>save({memo:e.target.value});
+el('copy').onclick=async()=>{if(!items)return;const s=['태엽성단 SP 검수 · A 페이블 / B 코덱스',...items.map(o=>o.n+' ('+(o.real?'영상':'콘티')+') '+(choice(o).vote||'미정')+' '+(choice(o).memo||''))].join('\n');try{await navigator.clipboard.writeText(s);txt('copy','복사 완료');setTimeout(()=>txt('copy','결과 복사'),2000)}catch{let a=el('summary');a.hidden=false;a.value=s;a.focus();a.select()}};
+(async()=>{try{let hash=location.hash.slice(1).replace(/-/g,'+').replace(/_/g,'/');key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(hash),x=>x.charCodeAt(0)),'AES-GCM',false,['decrypt']);const {file}=await(await fetch('catalog.json',{cache:'no-store'})).json();items=JSON.parse(new TextDecoder().decode(await openFile(file)));el('ui').hidden=false;txt('fail','');select(items[0])}catch{txt('fail','검수 링크가 불완전하거나 연결되지 않았어. 받은 링크 전체로 다시 열어줘.')}})()
+</script></html>
