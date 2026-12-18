@@ -19,7 +19,7 @@ button{border:0;border-radius:12px;padding:15px 19px;color:white;background:#2a4
 <script>
 const el=id=>document.getElementById(id),popup=el('update');
 const saveKey='clockwork.guardians.hangar',activeKey='clockwork.guardians.release';
-let key,frame,current,latest=0,skipped=0,busy=false,checking=false;
+let key,frame,current,latest=0,skipped=0,busy=false,checking=null;
 const valid=v=>Number.isSafeInteger(v)&&(v===76||v>=80);
 const label=v=>'v0.'+v;
 function installed(){
@@ -29,7 +29,8 @@ function installed(){
 async function get(path,timeout){
  const abort=new AbortController(),id=setTimeout(()=>abort.abort(),timeout);
  try{
-  const r=await fetch(path,{cache:path.endsWith('.json')?'no-store':'default',signal:abort.signal});
+  const json=path.endsWith('.json');
+  const r=await fetch(json?path+'?t='+Date.now():path,{cache:json?'no-store':'default',signal:abort.signal});
   if(!r.ok)throw Error('fetch');
   return await (path.endsWith('.json')?r.json():r.arrayBuffer())
  }finally{clearTimeout(id)}
@@ -48,6 +49,7 @@ async function stage(html,v){
  const bridge=`<script>
  window.releaseBridge={
   ready:()=>h.saved,
+  profile:()=>home===3&&!showcase&&storyPage<0&&!prize&&!document.querySelector('dialog[open]'),
   lobby:()=>home===0&&!zoneOpen43&&storyPage<0&&!prize&&!document.querySelector('dialog[open]'),
   flush:()=>h.save()?h.exportSave():null,
   inspect:raw=>JSON.stringify(h.inspect(raw))===JSON.stringify(JSON.parse(h.exportSave()).hangar)
@@ -69,6 +71,25 @@ async function stage(html,v){
       }catch{return false}
    `;
    f.dataset.staging=frame?'yes':'no';
+   // Retrofit the shared profile in already shipped immutable builds.
+   const profile="text('문장을 탭해 변경하세요',180,516,12,dim);";
+   const input='else if(home===3){if(y>=328';
+   if(html.includes(profile)&&html.includes(input)){
+    html=html.replace(profile,"text('문장을 탭해 변경하세요',180,464,12,dim);")
+     .replace("강화당 15',180,557,14,gold);","강화당 15',180,498,14,gold);")
+     .replace("button(17,596,154,clicks?",`button(17,537,326,window.versionPending?'버전 확인 중…':parent.updateCaption(${v}));
+button(17,596,154,clicks?`)
+     .replace(input,`else if(home===3){
+      if(x>=17&&x<=343&&y>=537&&y<=583){
+       if(!window.versionPending){
+        window.versionPending=true;
+        parent.manualUpdate(window).then(msg=>{if(msg&&home===3)tell(msg)})
+         .finally(()=>{window.versionPending=false})
+       }
+       return
+      }
+      if(y>=328`)
+   }
    f.srcdoc=html.replace(marker,()=>guard)+bridge;document.body.append(f)
   });
   return f
@@ -78,20 +99,39 @@ function show(f,v){
  f.dataset.staging='no';frame?.remove();frame=f;current=v;frame.style.visibility='visible';
  document.title=f.title;el('status').hidden=true
 }
-function offer(){
- if(!frame||busy||popup.open||document.hidden||latest<=Math.max(current,skipped)||!frame.contentWindow.releaseBridge.lobby())return;
+function offer(manual=false){
+ if(!frame||busy||popup.open||document.hidden||latest<=current)return;
+ const api=frame.contentWindow.releaseBridge;
+ if(manual===true?!api.profile():latest<=skipped||!api.lobby())return;
  el('versions').textContent=label(current)+'  →  '+label(latest);
  el('message').textContent='편성과 성장 기록을 백업한 뒤\n새 버전으로 이어서 플레이해요.';
  popup.showModal()
 }
+function updateCaption(v){
+ return latest>v?'최신 버전 받기    ·    '+label(latest):'최신 버전 확인    ·    '+label(v)
+}
+function readLatest(){
+ if(!checking)checking=get('latest.json',10000).then(({version})=>{
+  if(!valid(version))throw Error('invalid release');
+  latest=version;return version
+ }).finally(()=>{checking=null});
+ return checking
+}
 async function check(){
- if(checking||busy||popup.open||document.hidden)return;
- checking=true;
+ if(busy||popup.open||document.hidden)return;
+ try{await readLatest();offer()}catch{}
+}
+async function manualUpdate(source){
+ const active=()=>frame?.contentWindow===source&&source.releaseBridge.profile()&&!busy&&!popup.open;
+ if(!active())return;
  try{
-  const {version}=await get('latest.json',10000);
-  if(valid(version))latest=version;
-  offer()
- }catch{}finally{checking=false}
+  const v=await readLatest();
+  if(!active())return;
+  if(installed()>current)return '다른 탭에서 업데이트했어요. 새로고침해 주세요.';
+  if(v===current)return label(current)+'  ·  최신 버전이에요';
+  if(v<current)throw Error('stale release');
+  offer(true)
+ }catch{return '버전 확인 실패  ·  잠시 후 다시 시도해 주세요'}
 }
 popup.oncancel=e=>{e.preventDefault();if(!busy)el('later').click()};
 el('later').onclick=()=>{skipped=latest;popup.close()};
@@ -105,7 +145,7 @@ el('accept').onclick=async()=>{
  try{
   const html=await load(v);
   reason='저장 상태를 확인해 주세요.\n다른 탭을 닫고 기록을 백업해 주세요.';
-  if(!api.lobby()||installed()!==current)throw Error('changed');
+  if((!api.lobby()&&!api.profile())||installed()!==current)throw Error('changed');
   const raw=api.flush();
   if(!raw||localStorage.getItem(saveKey)!==raw)throw Error('save');
   localStorage.setItem(saveKey+'.beforeUpdate',raw);
